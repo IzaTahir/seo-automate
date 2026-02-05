@@ -1,0 +1,10 @@
+# Rename this file to .env and fill in your credentials
+
+# WooCommerce API Credentials
+WOO_STORE_URL=https://yourstore.com
+WOO_CONSUMER_KEY=ck_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+WOO_CONSUMER_SECRET=cs_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+# Google Gemini API Key
+GEMINI_API_KEY=AIzaSyxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
