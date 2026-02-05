@@ -117,21 +117,31 @@ class WooCommerceClient:
         description: str,
         short_description: str,
         seo_title: str,
-        meta_description: str
+        meta_description: str,
+        focus_keyword: str = ""
     ) -> dict:
-        """Build the payload for product update."""
+        """Build the payload for product update including Rank Math focus keyword."""
+        meta_data = [
+            {
+                "key": Config.RANK_MATH_TITLE_KEY,
+                "value": seo_title
+            },
+            {
+                "key": Config.RANK_MATH_DESC_KEY,
+                "value": meta_description
+            }
+        ]
+        
+        # Only add focus keyword if not empty
+        if focus_keyword and focus_keyword.strip():
+            meta_data.append({
+                "key": Config.RANK_MATH_FOCUS_KEY,
+                "value": focus_keyword.strip()
+            })
+        
         return {
             "description": description,
             "short_description": short_description,
-            "meta_data": [
-                {
-                    "key": Config.RANK_MATH_TITLE_KEY,
-                    "value": seo_title
-                },
-                {
-                    "key": Config.RANK_MATH_DESC_KEY,
-                    "value": meta_description
-                }
-            ]
+            "meta_data": meta_data
         }
 

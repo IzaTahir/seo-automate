@@ -18,18 +18,23 @@ class Config:
     
     # Gemini Settings
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-    GEMINI_MODEL = "gemini-1.5-flash"
+    GEMINI_MODEL = "gemini-2.0-flash"  # Latest free stable model
     
     # Processing Settings
     PRODUCTS_PER_PAGE = 20
-    UPDATE_DELAY_MIN = 5
-    UPDATE_DELAY_MAX = 8
-    REQUEST_TIMEOUT = 30
+    UPDATE_DELAY_MIN = 2
+    UPDATE_DELAY_MAX = 4
+    REQUEST_TIMEOUT = 60
     MAX_RETRIES = 3
+    
+    # Batch Processing Settings
+    BATCH_SIZE = 5  # Products per Gemini API call (5-10 recommended)
+    GEMINI_BATCH_DELAY = 2  # Delay between Gemini batch calls (seconds)
     
     # Rank Math Meta Keys
     RANK_MATH_TITLE_KEY = "rank_math_title"
     RANK_MATH_DESC_KEY = "rank_math_description"
+    RANK_MATH_FOCUS_KEY = "rank_math_focus_keyword"
     
     @classmethod
     def validate(cls) -> bool:

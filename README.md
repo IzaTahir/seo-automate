@@ -1,15 +1,16 @@
 # WooCommerce SEO Automation with Google Gemini AI
 
-Automated SEO content generation for WooCommerce products using Google Gemini AI (free tier). Updates product descriptions and Rank Math SEO metadata at scale.
+Automated SEO content generation for WooCommerce products using Google Gemini AI (free tier). Updates product descriptions and Rank Math SEO metadata at scale with **batch processing** for efficient API usage.
 
 ## Features
 
 - Reads products via WooCommerce REST API v3
-- Generates SEO-optimized content using Gemini 1.5 Flash
-- Updates full description, short description, SEO title, and meta description
-- Integrates with Rank Math SEO plugin
+- Generates SEO-optimized content using **Gemini 2.0 Flash** (latest free model)
+- **Batch processing**: 5-10 products per API call (critical for 40,000+ products)
+- Updates full description, short description, SEO title, meta description, and **focus keyword**
+- Integrates with Rank Math SEO plugin (including Focus Keyword field)
 - Handles 50,000+ products with pagination
-- Smart filtering (skips products with existing SEO or missing SKU)
+- Smart filtering (skips products with existing SEO title, focus keyword, or missing SKU)
 - Rate limiting to respect API limits
 - Comprehensive error handling and retry logic
 - Progress logging and summary reports
@@ -89,16 +90,18 @@ python main.py --dry-run --limit 5
 
 ## How It Works
 
-### Processing Logic
+### Processing Logic (Batch Mode)
 
-1. Fetches products in batches of 20 (pagination)
+1. Fetches products in batches of 20 (WooCommerce pagination)
 2. For each product, checks:
    - Has SKU? (skip if missing)
    - Has existing `rank_math_title`? (skip if present)
-3. Sends product details to Gemini AI
-4. Receives structured JSON with SEO content
-5. Updates product via WooCommerce API
-6. Waits 5-8 seconds before next product
+   - Has existing `rank_math_focus_keyword`? (skip if present)
+3. Collects products into batches of 5 (configurable)
+4. Sends **entire batch** to Gemini AI in ONE API call
+5. Receives structured JSON array with SEO content for all products
+6. Updates each product via WooCommerce API
+7. Waits 2 seconds before next batch
 
 ### Generated Content
 
@@ -106,8 +109,26 @@ python main.py --dry-run --limit 5
 |-------|----------------|
 | SEO Title | Max 60 characters |
 | Meta Description | Max 155 characters |
+| **Focus Keyword** | `{Brand} {SKU}` format (e.g., "Siemens 6ES7214") |
 | Short Description | 50-70 words |
 | Full Description | 120-150 words |
+
+### Focus Keyword Rules
+
+The focus keyword follows a **strict formula**:
+```
+Focus Keyword = "{Brand Name} {SKU}"
+```
+
+**Examples:**
+- Siemens 6ES7214
+- Allen Bradley 1756-L83E
+- Omron CJ2M-CPU33
+
+**Rules:**
+- No extra words allowed
+- If brand or SKU is missing, focus keyword is skipped for that product
+- Brand is extracted from: meta_data, attributes, or first category
 
 ### Content Guidelines
 
@@ -149,21 +170,57 @@ Update request sent to WooCommerce:
     {
       "key": "rank_math_description",
       "value": "Shop our Classic Cotton T-Shirt made from organic cotton. Soft, breathable, and built to last. Find your perfect fit today."
+    },
+    {
+      "key": "rank_math_focus_keyword",
+      "value": "BrandName SHIRT-002"
     }
   ]
 }
 ```
 
-## Rate Limiting
+## Gemini Batch Response Format
 
-| Setting | Value |
-|---------|-------|
-| Products per API page | 20 |
-| Delay between updates | 5-8 seconds (random) |
-| Request timeout | 30 seconds |
-| Max retries | 3 |
+Each batch request returns a JSON array:
 
-These settings ensure safe operation within WooCommerce and Gemini API limits.
+```json
+[
+  {
+    "product_id": 12345,
+    "seo_title": "Siemens 6ES7214 PLC Module for Industrial Automation",
+    "meta_description": "Shop Siemens 6ES7214 PLC module. Reliable controller for manufacturing.",
+    "focus_keyword": "Siemens 6ES7214",
+    "short_description": "...",
+    "description": "..."
+  },
+  {
+    "product_id": 12346,
+    "seo_title": "...",
+    "...": "..."
+  }
+]
+```
+
+## Rate Limiting & Batch Settings
+
+| Setting | Value | Description |
+|---------|-------|-------------|
+| Products per WooCommerce page | 20 | Pagination for fetching |
+| **Batch size** | 5 | Products per Gemini API call |
+| Delay between batches | 2 seconds | Respects Gemini rate limits |
+| Delay between WooCommerce updates | 0.5-1 second | Per product update |
+| Request timeout | 60 seconds | Increased for batch responses |
+| Max retries | 3 | Per failed request |
+
+### API Call Efficiency
+
+| Products | Without Batching | With Batching (5/batch) |
+|----------|------------------|-------------------------|
+| 1,000 | 1,000 API calls | 200 API calls |
+| 10,000 | 10,000 API calls | 2,000 API calls |
+| 40,000 | 40,000 API calls | 8,000 API calls |
+
+These settings ensure safe operation within WooCommerce and Gemini API limits while maximizing efficiency.
 
 ## Error Handling
 
@@ -176,30 +233,42 @@ These settings ensure safe operation within WooCommerce and Gemini API limits.
 
 ```
 ============================================================
-WooCommerce SEO Automation - Starting
+WooCommerce SEO Automation - BATCH MODE
 ============================================================
-[INIT] Store URL: https://yourstore.com
-[INIT] Gemini Model: gemini-1.5-flash
+[CONFIG] Gemini Model: gemini-2.0-flash
+[CONFIG] Batch Size: 5 products per API call
 
 [INFO] Fetching products page 1...
 [INFO] Page 1/250 - Fetched 20 products
-[SKIP] Already has SEO title (ID: 1234, SKU: SHIRT-001)
-[SKIP] No SKU (ID: 1235, Name: Test Product)
-[PROCESS] Generating content for: Classic Cotton T-Shirt (SKU: SHIRT-002)
-[SUCCESS] Updated product ID: 1236
-  - SEO Title: Classic Cotton T-Shirt - Soft Organic Comfort...
-[DELAY] Waiting 6.3 seconds before next product...
+[SKIP] Already has SEO title - ID: 1234, SKU: SHIRT-001
+[SKIP] Has focus keyword - ID: 1235, SKU: SHIRT-003
+[SKIP] No SKU - ID: 1236, Name: Test Product
+
+[BATCH] Processing batch of 5 products: [1237, 1238, 1239, 1240, 1241]
+[BATCH] Gemini returned 5 results
+  [SUCCESS] ID: 1237 | SEO: Classic Cotton T-Shirt - Soft Organic... | Focus: BrandName SHIRT-002
+  [SUCCESS] ID: 1238 | SEO: Premium Polo Shirt - Business Casual... | Focus: BrandName POLO-001
+  [SUCCESS] ID: 1239 | SEO: Siemens 6ES7214 PLC Module - Industri... | Focus: Siemens 6ES7214
+  [SUCCESS] ID: 1240 | SEO: Allen Bradley 1756-L83E Controller... | Focus: Allen Bradley 1756-L83E
+  [SUCCESS] ID: 1241 | SEO: Omron CJ2M-CPU33 Programmable Logic... | Focus: Omron CJ2M-CPU33
+[DELAY] Waiting 2s before next batch...
 
 ============================================================
-PROCESSING SUMMARY
+PROCESSING SUMMARY (BATCH MODE)
 ============================================================
-Total products fetched:     500
-Skipped (already has SEO):  150
-Skipped (no SKU):           25
-Successfully processed:     320
-Failed to process:          5
-  - Gemini failures:        3
-  - Update failures:        2
+Total products fetched:        500
+Batches processed:             64
+
+SKIPPED:
+  - Already has SEO title:     100
+  - Already has focus keyword: 50
+  - No SKU:                    25
+
+PROCESSED:
+  - Successfully processed:    320
+  - Failed to process:         5
+    - Gemini failures:         3
+    - WooCommerce failures:    2
 ============================================================
 ```
 
@@ -223,23 +292,48 @@ UPDATE_DELAY_MAX = 15
 ### Products not updating
 - Check product has a SKU
 - Verify product doesn't already have `rank_math_title` set
+- Verify product doesn't already have `rank_math_focus_keyword` set
 - Run with `--dry-run` to see what would be processed
 
 ## Customization
 
 ### Modify AI Prompt
-Edit `PROMPT_TEMPLATE` in `gemini_client.py` to change content generation rules.
+Edit `BATCH_PROMPT_TEMPLATE` in `gemini_client.py` to change content generation rules.
+
+### Change Batch Size
+Edit values in `config.py`:
+```python
+BATCH_SIZE = 5  # Products per Gemini API call (5-10 recommended)
+GEMINI_BATCH_DELAY = 2  # Seconds between batch calls
+```
 
 ### Change Rate Limits
 Edit values in `config.py`:
 ```python
 PRODUCTS_PER_PAGE = 20
-UPDATE_DELAY_MIN = 5
-UPDATE_DELAY_MAX = 8
+UPDATE_DELAY_MIN = 2
+UPDATE_DELAY_MAX = 4
+```
+
+### Change Gemini Model
+Edit in `config.py`:
+```python
+GEMINI_MODEL = "gemini-2.0-flash"  # Latest free model
 ```
 
 ### Add Custom Meta Fields
 Extend `build_update_payload()` in `woo_client.py` to include additional meta fields.
+
+### Customize Brand Extraction
+Modify `extract_brand_from_product()` in `gemini_client.py` to match your store's brand field structure.
+
+## Rank Math Meta Keys
+
+| Purpose | Meta Key |
+|---------|----------|
+| SEO Title | `rank_math_title` |
+| Meta Description | `rank_math_description` |
+| Focus Keyword | `rank_math_focus_keyword` |
 
 ## License
 
